@@ -32,6 +32,9 @@ int main(const int argc, const char* argv[]) {
     case STOP:
       stopExtremeCooling();
       break;
+    case STATUS:
+      getExtremeCoolingStatus();
+      break;
     default:
       return -1;
       break;
