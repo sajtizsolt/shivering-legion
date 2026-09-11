@@ -7,16 +7,13 @@ COMPILER_FLAGS=-Wall -Wextra -Wfloat-equal -Wundef -Wshadow -Wpointer-arith -Wca
 TARGET_EXECUTABLE=shivering-legion
 TRAY_EXECUTABLE=shivering-legion-tray
 
-SOURCE_FILES=source/main.c source/argument_parser.c source/file_util.c source/embedded_controller.c source/extreme_cooling.c
-TRAY_SOURCE_FILES=tray-applet/main.c
+SOURCE_FILES=source/cli/main.c source/cli/argument_parser.c source/cli/file_util.c source/cli/embedded_controller.c source/cli/extreme_cooling.c
+TRAY_SOURCE_FILES=source/applet/main.c
 
 GTK_CFLAGS=`pkg-config --cflags gtk+-3.0`
 GTK_LIBS=`pkg-config --libs gtk+-3.0`
 
-all:
-	compile
-	compile-tray
-	install
+all: compile compile-tray install
 
 clean:
 	$(RM) $(TARGET_EXECUTABLE) $(TRAY_EXECUTABLE)
