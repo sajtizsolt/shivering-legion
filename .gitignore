@@ -50,3 +50,7 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+# Binaries
+shivering-legion
+shivering-legion-tray

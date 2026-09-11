@@ -5,7 +5,8 @@ enum Command {
   HELP,
   INFO,
   START,
-  STOP
+  STOP,
+  STATUS
 };
 
 int isArgumentValid(const int argc, const char* argv[]);
