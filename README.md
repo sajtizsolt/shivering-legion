@@ -6,12 +6,13 @@ Shivering Legion is a command line application and a system tray applet written 
 
 ### From source code
 
-To install the application simply clone the source code and use `make`. You will need the GTK3 development libraries (e.g., `libgtk-3-dev` on Debian/Ubuntu based distros) to compile the tray applet. Please note, that you will need root privileges to install, because the executables will be copied into your `/usr/bin` directory as well.
+To install the application simply clone the source code, compile it with `make` and install it with `make install`. You will need the GTK3 development libraries (e.g., `libgtk-3-dev` on Debian/Ubuntu based distros) to compile the tray applet. Please note, that only the last step needs root privileges, because it copies the executables into your `/usr/bin` directory.
 
 ```
 $ git clone https://github.com/sajtizsolt/shivering-legion
 $ cd shivering-legion
-$ sudo make all
+$ make
+$ sudo make install
 ```
 
 ### Uninstall
@@ -19,7 +20,7 @@ $ sudo make all
 To uninstall the application, you can also use `make`. You will also need root privileges to remove the executables from `/usr/bin`. Thanks for giving it a try!
 
 ```
-$ sudo make clean
+$ sudo make uninstall
 $ cd ..
 $ rm -rf shivering-legion
 ```
@@ -34,13 +35,17 @@ To start using the application you should execute a simple command. You will nee
 $ sudo shivering-legion [help|info|start|stop|status]
 ```
 
+The embedded controller is accessed through the `ec_sys` module of the Linux kernel, which is loaded automatically. Most distributions provide it, but the kernels of Fedora and RHEL do not. If Secure Boot is enabled, the kernel usually does not allow starting or stopping Extreme Cooling.
+
 ### Tray Applet
 
-A lightweight GTK3 tray applet is also included. It requires root privileges to interact with the underlying CLI tool. Run it in the background to access start and stop controls directly from your system tray:
+A lightweight GTK3 tray applet is also included. Run it in the background to access start and stop controls directly from your system tray:
 
 ```
-$ sudo shivering-legion-tray &
+$ shivering-legion-tray &
 ```
+
+Please do not use `sudo` here, the applet refuses to run as root. It asks for your password when it starts, because it uses `pkexec` (part of polkit) to run the underlying CLI tool with root privileges. The password prompt needs a polkit authentication agent, which most desktops start automatically.
 
 ## Acknowledgement
 
@@ -49,5 +54,7 @@ Despite of creating a tool like this was an original idea, during my research I'
 ## Compatibility
 
 The application was tested on my Lenovo Legion Y530, but it should work on all Y520, Y720 and similar models as well. I appreciate every form of feedback!
+
+Extreme Cooling is only changed if the register of the embedded controller contains a known value. This cannot detect every unsupported model, so please do not use the application on laptops without this feature.
 
 This application will only work on Linux, on Windows please stick with Lenovo Nerve Sense.

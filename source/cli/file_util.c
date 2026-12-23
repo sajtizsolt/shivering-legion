@@ -1,31 +1,25 @@
 #include "file_util.h"
 
 #include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
 
 const char * const SYSTEM_DMI_PATH_LINUX = "/sys/devices/virtual/dmi/id";
 
-char* getFileContent(const char* filepath) {
-  char* buffer = NULL;
-  unsigned long length;
-  FILE* file = fopen(filepath, "rb");
+int readDmiValue(const char* dmiPath, const char* name, char* buffer, const size_t size) {
+  char path[256];
+  const int length = snprintf(path, sizeof(path), "%s/%s", dmiPath, name);
+  if (length < 0 || (size_t) length >= sizeof(path)) {
+    return -1;
+  }
+  FILE* file = fopen(path, "r");
   if (file == NULL) {
-    printf("Failed to open file: %s\n", filepath);
-    exit(1);
+    return -1;
   }
-  fseek(file, 0, SEEK_END);
-  length = (unsigned) ftell(file);
-  fseek(file, 0, SEEK_SET);
-  buffer = malloc(length);
-  if (buffer == NULL) {
-    printf("Failed to allocate memory before reading file: %s\n", filepath);
-    exit(1);
+  const char* line = fgets(buffer, (int) size, file);
+  fclose(file);
+  if (line == NULL) {
+    return -1;
   }
-  fread(buffer, 1, length, file);
-  fclose (file);
-  if (buffer == NULL) {
-    printf("Error occured during reading file: %s\n", filepath);
-    exit(1);
-  }
-  return buffer;
+  buffer[strcspn(buffer, "\n")] = '\0';
+  return 0;
 }
