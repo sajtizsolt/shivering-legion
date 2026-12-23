@@ -62,8 +62,7 @@ int main(const int argc, const char* argv[]) {
     showHelp();
     return EXIT_SUCCESS;
   } else if (command == INFO) {
-    showSystemInfo(SYSTEM_DMI_PATH_LINUX);
-    return EXIT_SUCCESS;
+    return showSystemInfo(SYSTEM_DMI_PATH_LINUX) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
   }
 
   if (isExtremeCoolingSupported(SYSTEM_DMI_PATH_LINUX) != 0) {

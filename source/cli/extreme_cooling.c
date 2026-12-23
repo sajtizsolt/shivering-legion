@@ -28,7 +28,7 @@ int isExtremeCoolingSupported(const char* dmiPath) {
     return -1;
   }
   if (strcmp(vendor, "LENOVO") != 0) {
-    fprintf(stderr, "Extreme Cooling is only supported by LENOVO laptops. The etected manufacturer is %s.\n", vendor);
+    fprintf(stderr, "Extreme Cooling is only supported by LENOVO laptops. The detected manufacturer is %s.\n", vendor);
     return -1;
   }
   const int type = atoi(chassisType);
