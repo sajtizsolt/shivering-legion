@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD polkit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/software/polkit/policyconfig-1.dtd">
+<policyconfig>
+  <vendor>Shivering Legion</vendor>
+  <vendor_url>https://github.com/sajtizsolt/shivering-legion</vendor_url>
+  <action id="io.github.sajtizsolt.shivering-legion.listen">
+    <description>Control Extreme Cooling from the tray applet</description>
+    <message>Authentication is required to control Extreme Cooling</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/shivering-legion</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">listen</annotate>
+  </action>
+</policyconfig>

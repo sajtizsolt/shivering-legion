@@ -1,70 +1,119 @@
 #include "extreme_cooling.h"
 
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
+#include <unistd.h>
 
-#include "file_util.h"
 #include "embedded_controller.h"
+#include "file_util.h"
 
-const unsigned char EXTREME_COOLING_REGISTER = 0xBD;
-const unsigned char EXTREME_COOLING_ACTIVE = 0x40;
-const unsigned char EXTREME_COOLING_INACTIVE = 0x00;
+static const unsigned char EXTREME_COOLING_REGISTER = 0xBD;
+static const unsigned char EXTREME_COOLING_ACTIVE = 0x40;
+static const unsigned char EXTREME_COOLING_INACTIVE = 0x00;
+// The firmware sets this value while the discrete GPU is powered on.
+static const unsigned char EXTREME_COOLING_INACTIVE_GPU_ON = 0x80;
+
+// Stores the register value that start replaced, and serialises start and stop.
+static const char * const STATE_PATH = "/run/shivering-legion";
 
 int isExtremeCoolingSupported(const char* dmiPath) {
-  char* copiedPath = (char*) malloc(strlen(dmiPath));
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/sys_vendor");
-  char* fileContent = getFileContent(copiedPath);
-  fileContent[strcspn(fileContent, "\n")] = 0;
-  if (strcmp(fileContent, "LENOVO") != 0) {
-    printf("Extreme Cooling is only supported by LENOVO laptops. The etected manufacturer is %s.\n", fileContent);
+  char vendor[DMI_VALUE_SIZE];
+  char chassisType[DMI_VALUE_SIZE];
+  if (readDmiValue(dmiPath, "sys_vendor", vendor, sizeof(vendor)) != 0 || readDmiValue(dmiPath, "chassis_type", chassisType, sizeof(chassisType)) != 0) {
+    fprintf(stderr, "Failed to read the system information from %s.\n", dmiPath);
     return -1;
   }
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/chassis_type");
-  fileContent = getFileContent(copiedPath);
-  fileContent[strcspn(fileContent, "\n")] = 0;
-  const int chassisType = atoi(fileContent);
-  if (!(chassisType == 9 || chassisType == 10 || chassisType == 14)) {
-    printf("Extreme Cooling is only supported by LENOVO laptops with chassis type 9, 10 or 14. The detected chassis type is %d.\n", chassisType);
+  if (strcmp(vendor, "LENOVO") != 0) {
+    fprintf(stderr, "Extreme Cooling is only supported by LENOVO laptops. The etected manufacturer is %s.\n", vendor);
     return -1;
   }
-  // TODO: Check if the register contains sufficient values
-  printf("Extreme Cooling support detected.\n");
-  free(copiedPath);
-  free(fileContent);
+  const int type = atoi(chassisType);
+  if (!(type == 9 || type == 10 || type == 14)) {
+    fprintf(stderr, "Extreme Cooling is only supported by LENOVO laptops with chassis type 9, 10 or 14. The detected chassis type is %d.\n", type);
+    return -1;
+  }
   return 0;
 }
 
-int getExtremeCoolingStatus(void) {
-  const int portValue = readPortValue(&EXTREME_COOLING_REGISTER);
-  if (portValue == EXTREME_COOLING_ACTIVE) {
-    printf("Extreme Cooling is active.\n");
+static int toStatus(const unsigned char value) {
+  if (value == EXTREME_COOLING_ACTIVE) {
     return 1;
-  } else if (portValue == EXTREME_COOLING_INACTIVE) {
-    printf("Extreme Cooling is inactive.\n");
+  }
+  if (value == EXTREME_COOLING_INACTIVE || value == EXTREME_COOLING_INACTIVE_GPU_ON) {
     return 0;
-  } else {
-    printf("Error while detecting Extreme Cooling status. Unexpected value in register: %d\n", portValue);
+  }
+  return -1;
+}
+
+static int readStatus(const int controller, unsigned char * const value) {
+  if (readRegister(controller, EXTREME_COOLING_REGISTER, value) != 0) {
     return -1;
   }
+  const int status = toStatus(*value);
+  if (status == -1) {
+    fprintf(stderr, "Unexpected value in the Extreme Cooling register: 0x%02X. This laptop may not be supported.\n", *value);
+  }
+  return status;
 }
 
-void startExtremeCooling(void) {
-  if (getExtremeCoolingStatus() == 1) {
-    printf("Extreme Cooling is already active.\n");
-    return;
+int getExtremeCoolingStatus(void) {
+  const int controller = openEmbeddedController(0);
+  if (controller < 0) {
+    return -1;
   }
-  writePortValue(&EXTREME_COOLING_REGISTER, &EXTREME_COOLING_ACTIVE);
-  printf("Extreme Cooling successfully activated.\n");
+  unsigned char value;
+  const int status = readStatus(controller, &value);
+  close(controller);
+  return status;
 }
 
-void stopExtremeCooling(void) {
-  if (getExtremeCoolingStatus() != 1) {
-    printf("Extreme Cooling is inactive.\n");
-    return;
+static int changeStatus(const int controller, const int stateFile, const int active) {
+  unsigned char value;
+  int status = readStatus(controller, &value);
+  if (status == !active) {
+    unsigned char target = EXTREME_COOLING_ACTIVE;
+    if (active) {
+      if (pwrite(stateFile, &value, 1, 0) != 1) {
+        fprintf(stderr, "Error while writing %s: %s.\n", STATE_PATH, strerror(errno));
+        return status;
+      }
+    } else if (pread(stateFile, &target, 1, 0) != 1 || toStatus(target) != 0) {
+      target = EXTREME_COOLING_INACTIVE;
+    }
+
+    // A write that reports an error may still have changed the register, so always read it back.
+    const int written = writeRegister(controller, EXTREME_COOLING_REGISTER, target) == 0;
+    status = readStatus(controller, &value);
+    if (written && status != active) {
+      fprintf(stderr, "The embedded controller did not keep the new value.\n");
+    }
   }
-  writePortValue(&EXTREME_COOLING_REGISTER, &EXTREME_COOLING_INACTIVE);
-  printf("Extreme Cooling successfully inactivated.\n");
+  // The stored value is only valid while Extreme Cooling is active.
+  if (status == 0 && ftruncate(stateFile, 0) != 0) {
+    fprintf(stderr, "Error while clearing %s: %s.\n", STATE_PATH, strerror(errno));
+  }
+  return status;
+}
+
+int setExtremeCooling(const int active) {
+  const int controller = openEmbeddedController(1);
+  if (controller < 0) {
+    return -1;
+  }
+  int status = -1;
+  const int stateFile = open(STATE_PATH, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+  if (stateFile < 0 || flock(stateFile, LOCK_EX) != 0) {
+    fprintf(stderr, "Error while locking %s: %s.\n", STATE_PATH, strerror(errno));
+  } else {
+    status = changeStatus(controller, stateFile, active);
+  }
+  if (stateFile >= 0) {
+    close(stateFile);
+  }
+  close(controller);
+  return status;
 }

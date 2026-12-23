@@ -1,13 +1,10 @@
 #ifndef EXTREME_COOLING_H
 #define EXTREME_COOLING_H
 
-extern const unsigned char EXTREME_COOLING_REGISTER;
-extern const unsigned char EXTREME_COOLING_ACTIVE;
-extern const unsigned char EXTREME_COOLING_INACTIVE;
-
 int isExtremeCoolingSupported(const char* dmiPath);
+
+// Both return the state that the controller reports: 1 is active, 0 is inactive, -1 is unknown.
 int getExtremeCoolingStatus(void);
-void startExtremeCooling(void);
-void stopExtremeCooling(void);
+int setExtremeCooling(const int active);
 
 #endif /* EXTREME_COOLING_H */

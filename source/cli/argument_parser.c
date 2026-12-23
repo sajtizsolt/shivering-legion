@@ -7,12 +7,12 @@
 
 int isArgumentValid(const int argc, const char* argv[]) {
   if (argc != 2) {
-    printf("Please only give one argument: help/info/start/stop/status\n");
+    printf("Please only give one argument: help/info/start/stop/status/listen\n");
     showHelp();
     return -1;
   }
-  if (!(strcmp(argv[1], "help") == 0 || strcmp(argv[1], "info") == 0 || strcmp(argv[1], "start") == 0 || strcmp(argv[1], "stop") == 0 || strcmp(argv[1], "status") == 0)) {
-    printf("Invalid argument! Accepted arguments: help/info/start/stop/status\n");
+  if (getCommand(argv[1]) == -1) {
+    printf("Invalid argument! Accepted arguments: help/info/start/stop/status/listen\n");
     return -2;
   }
   return 0;
@@ -29,60 +29,38 @@ int getCommand(const char* argument) {
     return STOP;
   } else if (strcmp(argument, "status") == 0) {
     return STATUS;
+  } else if (strcmp(argument, "listen") == 0) {
+    return LISTEN;
   } else {
     return -1;
   }
 }
 
 void showHelp(void) {
-  printf("Usage:\n  sudo shivering-legion <command>\n\nCommands:\n  help   - show help\n  info   - show system info\n  start  - start Extreme Cooling\n  stop   - stop Extreme Cooling\n  status - show Extreme Cooling status\n");
+  printf("Usage:\n  sudo shivering-legion <command>\n\nCommands:\n  help   - show help\n  info   - show system info\n  start  - start Extreme Cooling\n  stop   - stop Extreme Cooling\n  status - show Extreme Cooling status\n  listen - run the start, stop and status commands read from the standard input (used by the tray applet)\n");
+}
+
+static void showDmiValue(const char* dmiPath, const char* label, const char* name) {
+  char value[DMI_VALUE_SIZE];
+  if (readDmiValue(dmiPath, name, value, sizeof(value)) != 0) {
+    printf("Failed to read file: %s/%s\n", dmiPath, name);
+    exit(1);
+  }
+  printf("%s: %s\n", label, value);
 }
 
 void showSystemInfo(const char* dmiPath) {
-  char* copiedPath = (char*) malloc(strlen(dmiPath));
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/bios_date");
-  char* fileContent = getFileContent(copiedPath);
   printf("[BIOS]\n");
-  printf("Date: %s", fileContent);
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/bios_release");
-  fileContent = getFileContent(copiedPath);
-  printf("Release: %s", fileContent);
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/bios_vendor");
-  fileContent = getFileContent(copiedPath);
-  printf("Vendor: %s", fileContent);
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/bios_version");
-  fileContent = getFileContent(copiedPath);
-  printf("Version: %s", fileContent);
+  showDmiValue(dmiPath, "Date", "bios_date");
+  showDmiValue(dmiPath, "Release", "bios_release");
+  showDmiValue(dmiPath, "Vendor", "bios_vendor");
+  showDmiValue(dmiPath, "Version", "bios_version");
   printf("[BOARD]\n");
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/board_name");
-  fileContent = getFileContent(copiedPath);
-  printf("Name: %s", fileContent);
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/board_vendor");
-  fileContent = getFileContent(copiedPath);
-  printf("Vendor: %s", fileContent);
+  showDmiValue(dmiPath, "Name", "board_name");
+  showDmiValue(dmiPath, "Vendor", "board_vendor");
   printf("[CHASSIS]\n");
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/chassis_type");
-  fileContent = getFileContent(copiedPath);
-  printf("Type: %s", fileContent);
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/chassis_vendor");
-  fileContent = getFileContent(copiedPath);
-  printf("Vendor: %s", fileContent);
+  showDmiValue(dmiPath, "Type", "chassis_type");
+  showDmiValue(dmiPath, "Vendor", "chassis_vendor");
   printf("[PRODUCT]\n");
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/product_name");
-  fileContent = getFileContent(copiedPath);
-  printf("Name: %s", fileContent);
-  strcpy(copiedPath, dmiPath);
-  strcat(copiedPath, "/product_version");
-  fileContent = getFileContent(copiedPath);
-  free(copiedPath);
-  free(fileContent);
+  showDmiValue(dmiPath, "Name", "product_name");
 }
