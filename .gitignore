@@ -1,5 +1,6 @@
 #Prerequisites
 *.d
+!*.d/
 
 # Object files
 *.o
@@ -52,5 +53,5 @@ Mkfile.old
 dkms.conf
 
 # Binaries
-shivering-legion
-shivering-legion-tray
+/shivering-legion
+/shivering-legion-tray

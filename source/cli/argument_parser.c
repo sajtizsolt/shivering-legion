@@ -1,6 +1,6 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "argument_parser.h"
 #include "file_util.h"
@@ -37,19 +37,20 @@ int getCommand(const char* argument) {
 }
 
 void showHelp(void) {
-  printf("Usage:\n  sudo shivering-legion <command>\n\nCommands:\n  help   - show help\n  info   - show system info\n  start  - start Extreme Cooling\n  stop   - stop Extreme Cooling\n  status - show Extreme Cooling status\n  listen - run the start, stop and status commands read from the standard input (used by the tray applet)\n");
+  printf("Usage:\n  shivering-legion <command>\n\nCommands without root privileges:\n  help   - show help\n  info   - show system info\n\nCommands with root privileges:\n  start  - start Extreme Cooling\n  stop   - stop Extreme Cooling\n  status - show Extreme Cooling status\n  listen - run the start, stop and status commands read from the standard input (used by the tray applet)\n");
 }
 
 static void showDmiValue(const char* dmiPath, const char* label, const char* name) {
   char value[DMI_VALUE_SIZE];
-  if (readDmiValue(dmiPath, name, value, sizeof(value)) != 0) {
-    printf("Failed to read file: %s/%s\n", dmiPath, name);
-    exit(1);
-  }
-  printf("%s: %s\n", label, value);
+  const int available = readDmiValue(dmiPath, name, value, sizeof(value)) == 0;
+  printf("%s: %s\n", label, available ? value : "not available");
 }
 
-void showSystemInfo(const char* dmiPath) {
+int showSystemInfo(const char* dmiPath) {
+  if (access(dmiPath, R_OK) != 0) {
+    fprintf(stderr, "Failed to read the system information from %s.\n", dmiPath);
+    return -1;
+  }
   printf("[BIOS]\n");
   showDmiValue(dmiPath, "Date", "bios_date");
   showDmiValue(dmiPath, "Release", "bios_release");
@@ -63,4 +64,6 @@ void showSystemInfo(const char* dmiPath) {
   showDmiValue(dmiPath, "Vendor", "chassis_vendor");
   printf("[PRODUCT]\n");
   showDmiValue(dmiPath, "Name", "product_name");
+  showDmiValue(dmiPath, "Version", "product_version");
+  return 0;
 }

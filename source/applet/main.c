@@ -14,19 +14,22 @@
 // from its standard input until the applet exits.
 #define PKEXEC_PATH "/usr/bin/pkexec"
 #define CLI_PATH "/usr/bin/shivering-legion"
+#define TRAY_TIMEOUT_SECONDS 30
 
 enum state { STATE_UNKNOWN, STATE_INACTIVE, STATE_ACTIVE };
 
-GtkStatusIcon *tray_icon;
-GtkWidget *menu;
-GtkWidget *menu_item_start;
-GtkWidget *menu_item_stop;
-GtkWidget *menu_item_quit;
+static GtkStatusIcon *tray_icon;
+static GtkWidget *menu;
+static GtkWidget *menu_item_start;
+static GtkWidget *menu_item_stop;
+static GtkWidget *menu_item_quit;
 
 static GSubprocess *cli;
 static GDataInputStream *cli_output;
 static GString *cli_messages;                 // Printed by the tool since its last status line
 static GQueue expected_states = G_QUEUE_INIT; // One entry for every command without an answer yet
+static guint tray_timer;                      // Runs while no tray shows the icon
+static gulong embedded_handler;
 
 static void read_cli_output(void);
 
@@ -110,6 +113,14 @@ static void read_cli_output(void) {
     g_data_input_stream_read_line_async(cli_output, G_PRIORITY_DEFAULT, NULL, on_cli_output, NULL);
 }
 
+static gboolean check_status(gpointer data) {
+    (void)data;
+    if (g_queue_is_empty(&expected_states)) {
+        send_command("status\n", STATE_UNKNOWN);
+    }
+    return TRUE;
+}
+
 static void start_cli(void) {
     GError *error = NULL;
     // Without a graphical prompt pkexec would ask in the terminal, which suspends an applet in the background.
@@ -121,14 +132,31 @@ static void start_cli(void) {
     cli_output = g_data_input_stream_new(g_subprocess_get_stdout_pipe(cli));
     read_cli_output();
     send_command("status\n", STATE_UNKNOWN);
+
+    // Check status every 5 seconds
+    g_timeout_add_seconds(5, check_status, NULL);
 }
 
-static gboolean check_status(gpointer data) {
+static gboolean on_tray_missing(gpointer data) {
     (void)data;
-    if (g_queue_is_empty(&expected_states)) {
-        send_command("status\n", STATE_UNKNOWN);
+    g_signal_handler_disconnect(tray_icon, embedded_handler);
+    show_error("No system tray was found. The applet needs a desktop that supports X11 tray icons.", TRUE);
+    return FALSE;
+}
+
+static void on_embedded_changed(GObject *object, GParamSpec *property, gpointer data) {
+    (void)object;
+    (void)property;
+    (void)data;
+    if (tray_timer != 0) {
+        g_source_remove(tray_timer);
+        tray_timer = 0;
     }
-    return TRUE;
+    if (!gtk_status_icon_is_embedded(tray_icon)) {
+        tray_timer = g_timeout_add_seconds(TRAY_TIMEOUT_SECONDS, on_tray_missing, NULL);
+    } else if (cli == NULL) {
+        start_cli();
+    }
 }
 
 static void on_start_clicked(GtkMenuItem *item, gpointer data) {
@@ -197,10 +225,10 @@ int main(int argc, char **argv) {
 
     cli_messages = g_string_new(NULL);
     show_state(STATE_UNKNOWN);
-    start_cli();
 
-    // Check status every 5 seconds
-    g_timeout_add_seconds(5, check_status, NULL);
+    // Do not ask for the password until there is a tray that shows the icon
+    embedded_handler = g_signal_connect(tray_icon, "notify::embedded", G_CALLBACK(on_embedded_changed), NULL);
+    on_embedded_changed(NULL, NULL, NULL);
 
     gtk_main();
 

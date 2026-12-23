@@ -15,6 +15,8 @@ $ make
 $ sudo make install
 ```
 
+If you only need the command line application, use `make compile` and `sudo make install-cli` instead. These do not need GTK3.
+
 ### Uninstall
 
 To uninstall the application, you can also use `make`. You will also need root privileges to remove the executables from `/usr/bin`. Thanks for giving it a try!
@@ -29,7 +31,7 @@ $ rm -rf shivering-legion
 
 ### Command Line
 
-To start using the application you should execute a simple command. You will need root privileges because the program will communicate with the embedded controller of your system.
+To start using the application you should execute a simple command. You will need root privileges to use `start`, `stop` and `status`, because the program will communicate with the embedded controller of your system.
 
 ```
 $ sudo shivering-legion [help|info|start|stop|status]
@@ -46,6 +48,8 @@ $ shivering-legion-tray &
 ```
 
 Please do not use `sudo` here, the applet refuses to run as root. It asks for your password when it starts, because it uses `pkexec` (part of polkit) to run the underlying CLI tool with root privileges. The password prompt needs a polkit authentication agent, which most desktops start automatically.
+
+The applet needs a desktop that supports X11 tray icons, and it exits if it cannot find a system tray.
 
 ## Acknowledgement
 
