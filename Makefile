@@ -5,7 +5,7 @@ TARGET_EXECUTABLE=shivering-legion
 TRAY_EXECUTABLE=shivering-legion-tray
 TRAY_POLICY=io.github.sajtizsolt.shivering-legion.policy
 
-SOURCE_FILES=source/cli/main.c source/cli/argument_parser.c source/cli/file_util.c source/cli/embedded_controller.c source/cli/extreme_cooling.c
+SOURCE_FILES=source/cli/main.c source/cli/argument_parser.c source/cli/file_util.c source/cli/discrete_gpu.c source/cli/embedded_controller.c source/cli/extreme_cooling.c
 HEADER_FILES=$(wildcard source/cli/*.h)
 TRAY_SOURCE_FILES=source/applet/main.c
 

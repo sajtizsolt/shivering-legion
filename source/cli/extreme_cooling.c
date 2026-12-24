@@ -8,14 +8,15 @@
 #include <sys/file.h>
 #include <unistd.h>
 
+#include "discrete_gpu.h"
 #include "embedded_controller.h"
 #include "file_util.h"
 
 static const unsigned char EXTREME_COOLING_REGISTER = 0xBD;
 static const unsigned char EXTREME_COOLING_ACTIVE = 0x40;
 static const unsigned char EXTREME_COOLING_INACTIVE = 0x00;
-// The firmware sets this value while the discrete GPU is powered on.
-static const unsigned char EXTREME_COOLING_INACTIVE_GPU_ON = 0x80;
+// The firmware sets this bit while the discrete GPU is powered on, it does not belong to Extreme Cooling.
+static const unsigned char GPU_ON = 0x80;
 
 // Stores the register value that start replaced, and serialises start and stop.
 static const char * const STATE_PATH = "/run/shivering-legion";
@@ -23,7 +24,7 @@ static const char * const STATE_PATH = "/run/shivering-legion";
 int isExtremeCoolingSupported(const char* dmiPath) {
   char vendor[DMI_VALUE_SIZE];
   char chassisType[DMI_VALUE_SIZE];
-  if (readDmiValue(dmiPath, "sys_vendor", vendor, sizeof(vendor)) != 0 || readDmiValue(dmiPath, "chassis_type", chassisType, sizeof(chassisType)) != 0) {
+  if (readSystemValue(dmiPath, "sys_vendor", vendor, sizeof(vendor)) != 0 || readSystemValue(dmiPath, "chassis_type", chassisType, sizeof(chassisType)) != 0) {
     fprintf(stderr, "Failed to read the system information from %s.\n", dmiPath);
     return -1;
   }
@@ -40,13 +41,11 @@ int isExtremeCoolingSupported(const char* dmiPath) {
 }
 
 static int toStatus(const unsigned char value) {
-  if (value == EXTREME_COOLING_ACTIVE) {
+  const int withoutGpu = value & ~GPU_ON;
+  if (withoutGpu == EXTREME_COOLING_ACTIVE) {
     return 1;
   }
-  if (value == EXTREME_COOLING_INACTIVE || value == EXTREME_COOLING_INACTIVE_GPU_ON) {
-    return 0;
-  }
-  return -1;
+  return withoutGpu == EXTREME_COOLING_INACTIVE ? 0 : -1;
 }
 
 static int readStatus(const int controller, unsigned char * const value) {
@@ -71,6 +70,19 @@ int getExtremeCoolingStatus(void) {
   return status;
 }
 
+// Returns the value for stopping Extreme Cooling without a wrong report about the discrete GPU.
+static unsigned char getInactiveValue(const unsigned char value, const int stateFile) {
+  if (value & GPU_ON) {
+    return GPU_ON;
+  }
+  // Start cleared the bit of the GPU, but the GPU may have been powered off since then.
+  unsigned char replaced;
+  if (pread(stateFile, &replaced, 1, 0) == 1 && replaced == GPU_ON && isDiscreteGpuPowered()) {
+    return GPU_ON;
+  }
+  return EXTREME_COOLING_INACTIVE;
+}
+
 static int changeStatus(const int controller, const int stateFile, const int active) {
   unsigned char value;
   int status = readStatus(controller, &value);
@@ -81,8 +93,8 @@ static int changeStatus(const int controller, const int stateFile, const int act
         fprintf(stderr, "Error while writing %s: %s.\n", STATE_PATH, strerror(errno));
         return status;
       }
-    } else if (pread(stateFile, &target, 1, 0) != 1 || toStatus(target) != 0) {
-      target = EXTREME_COOLING_INACTIVE;
+    } else {
+      target = getInactiveValue(value, stateFile);
     }
 
     // A write that reports an error may still have changed the register, so always read it back.
