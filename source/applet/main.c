@@ -150,9 +150,11 @@ static gboolean check_status(gpointer data) {
 
 static void start_cli(void) {
     GError *error = NULL;
+    char *parent_option = g_strdup_printf("--parent=%d", (int)getpid());
     // Without a graphical prompt pkexec would ask in the terminal, which suspends an applet in the background.
     cli = g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE,
-                           &error, PKEXEC_PATH, "--disable-internal-agent", CLI_PATH, "listen", force ? "--force" : NULL, NULL);
+                           &error, PKEXEC_PATH, "--disable-internal-agent", CLI_PATH, "listen", parent_option, force ? "--force" : NULL, NULL);
+    g_free(parent_option);
     if (cli == NULL) {
         show_error(error->message, TRUE);
     }

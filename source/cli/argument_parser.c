@@ -1,12 +1,20 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "argument_parser.h"
 #include "file_util.h"
 
+static const char FORCE_OPTION[] = "--force";
+static const char PARENT_OPTION[] = "--parent=";
+
 int isArgumentValid(const int argc, const char* argv[]) {
-  if (argc != 2 && !isForced(argc, argv)) {
+  int valid = argc >= 2;
+  for (int i = 2; i < argc; ++i) {
+    valid = valid && (strcmp(argv[i], FORCE_OPTION) == 0 || strncmp(argv[i], PARENT_OPTION, strlen(PARENT_OPTION)) == 0);
+  }
+  if (!valid) {
     printf("Please only give one argument (help/info/start/stop/status/listen) and optionally --force\n");
     showHelp();
     return -1;
@@ -19,7 +27,21 @@ int isArgumentValid(const int argc, const char* argv[]) {
 }
 
 int isForced(const int argc, const char* argv[]) {
-  return argc == 3 && strcmp(argv[2], "--force") == 0;
+  for (int i = 2; i < argc; ++i) {
+    if (strcmp(argv[i], FORCE_OPTION) == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+int getParentOption(const int argc, const char* argv[]) {
+  for (int i = 2; i < argc; ++i) {
+    if (strncmp(argv[i], PARENT_OPTION, strlen(PARENT_OPTION)) == 0) {
+      return atoi(argv[i] + strlen(PARENT_OPTION));
+    }
+  }
+  return 0;
 }
 
 int getCommand(const char* argument) {
@@ -41,7 +63,7 @@ int getCommand(const char* argument) {
 }
 
 void showHelp(void) {
-  printf("Usage:\n  shivering-legion <command> [--force]\n\nCommands without root privileges:\n  help   - show help\n  info   - show system info\n\nCommands with root privileges:\n  start  - start Extreme Cooling\n  stop   - stop Extreme Cooling\n  status - show Extreme Cooling status\n  listen - run the start, stop and status commands read from the standard input (used by the tray applet)\n\nOptions:\n  --force - allow changes on laptops where Extreme Cooling is not confirmed to work\n");
+  printf("Usage:\n  shivering-legion <command> [--force]\n\nCommands without root privileges:\n  help   - show help\n  info   - show system info\n\nCommands with root privileges:\n  start  - start Extreme Cooling\n  stop   - stop Extreme Cooling\n  status - show Extreme Cooling status\n  listen - run the start, stop and status commands read from the standard input (used by the tray applet)\n\nOptions:\n  --force - allow changes on laptops where Extreme Cooling is not confirmed to work\n  --parent=<pid> - end listen when this process is not its parent any more (used by the tray applet)\n");
 }
 
 static void showDmiValue(const char* dmiPath, const char* label, const char* name) {
