@@ -1,4 +1,6 @@
+#include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -6,6 +8,8 @@
 #include "argument_parser.h"
 #include "file_util.h"
 #include "extreme_cooling.h"
+
+#define PARENT_CHECK_MILLISECONDS 1000
 
 // If a standard stream is closed, the controller could take its place, and messages would be written into it.
 static void openStandardStreams(void) {
@@ -36,16 +40,48 @@ static int runCommand(const int command) {
   return status == (command == START) ? 0 : -1;
 }
 
-static void listenForCommands(void) {
+static void runLine(const char* line) {
+  const int command = getCommand(line);
+  if (command == START || command == STOP || command == STATUS) {
+    runCommand(command);
+  } else {
+    fprintf(stderr, "Invalid command! Accepted commands: start/stop/status\n");
+  }
+}
+
+// Reads one command per line until the input ends or the parent exits. The input alone is not enough, because any
+// other process of the user can open the pipe of the tray applet and keep it open after the applet exited. The applet
+// passes its own process ID, because it may have exited before this program could ask for its parent.
+static void listenForCommands(const pid_t expectedParent) {
+  const pid_t parent = expectedParent != 0 ? expectedParent : getppid();
+  struct pollfd input = {STDIN_FILENO, POLLIN, 0};
   char line[16];
+  size_t length = 0;
   setvbuf(stdout, NULL, _IOLBF, 0);
-  // Reads one command per line and skips the rest of a line that is too long.
-  while (scanf(" %15[^\n]%*[^\n]", line) == 1) {
-    const int command = getCommand(line);
-    if (command == START || command == STOP || command == STATUS) {
-      runCommand(command);
-    } else {
-      fprintf(stderr, "Invalid command! Accepted commands: start/stop/status\n");
+  while (1) {
+    const int ready = poll(&input, 1, PARENT_CHECK_MILLISECONDS);
+    if (getppid() != parent) {
+      return;
+    }
+    if (ready == 0 || (ready < 0 && errno == EINTR)) {
+      continue;
+    }
+    char character;
+    const int ended = ready < 0 || read(STDIN_FILENO, &character, 1) != 1;
+    if (!ended && character != '\n') {
+      // No command fills the buffer, so a line that is too long stays invalid without its end.
+      if (length < sizeof(line) - 1) {
+        line[length++] = character;
+      }
+      continue;
+    }
+    if (length > 0) {
+      line[length] = '\0';
+      runLine(line);
+      length = 0;
+    }
+    if (ended) {
+      return;
     }
   }
 }
@@ -73,7 +109,7 @@ int main(const int argc, const char* argv[]) {
   }
 
   if (command == LISTEN) {
-    listenForCommands();
+    listenForCommands(getParentOption(argc, argv));
     return EXIT_SUCCESS;
   }
   return runCommand(command) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
