@@ -28,6 +28,12 @@ static void printError(const char * const action) {
 }
 
 static void loadControllerModule(void) {
+  // The tray applet asks for the status every few seconds, but a missing module stays missing.
+  static int attempted = 0;
+  if (attempted) {
+    return;
+  }
+  attempted = 1;
   char command[] = "modprobe";
   char quiet[] = "-q";
   char module[] = "ec_sys";
