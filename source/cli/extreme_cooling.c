@@ -18,6 +18,10 @@ static const unsigned char EXTREME_COOLING_INACTIVE = 0x00;
 // The firmware sets this bit while the discrete GPU is powered on, it does not belong to Extreme Cooling.
 static const unsigned char GPU_ON = 0x80;
 
+// Other laptops can use the same register for something else, and their controller accepts the new value all the same.
+// The product version contains these names with different prefixes, e.g., "Lenovo Legion Y530-15ICH".
+static const char * const KNOWN_MODELS[] = {"Y520-15IKB", "Y530-15ICH", "Y540-15IRH", "R720-15IKB"};
+
 // Stores the register value that start replaced, and serialises start and stop.
 static const char * const STATE_PATH = "/run/shivering-legion";
 
@@ -38,6 +42,20 @@ int isExtremeCoolingSupported(const char* dmiPath) {
     return -1;
   }
   return 0;
+}
+
+int isModelKnown(const char* dmiPath) {
+  char model[DMI_VALUE_SIZE];
+  if (readSystemValue(dmiPath, "product_version", model, sizeof(model)) != 0) {
+    strcpy(model, "unknown model");
+  }
+  for (size_t i = 0; i < sizeof(KNOWN_MODELS) / sizeof(KNOWN_MODELS[0]); ++i) {
+    if (strstr(model, KNOWN_MODELS[i]) != NULL) {
+      return 0;
+    }
+  }
+  fprintf(stderr, "Extreme Cooling is not confirmed to work on this laptop (%s), and changing it could cause damage. Use --force to do it anyway.\n", model);
+  return -1;
 }
 
 static int toStatus(const unsigned char value) {
