@@ -30,13 +30,27 @@ static GString *cli_messages;                 // Printed by the tool since its l
 static GQueue expected_states = G_QUEUE_INIT; // One entry for every command without an answer yet
 static guint tray_timer;                      // Runs while no tray shows the icon
 static gulong embedded_handler;
+static enum state last_known_state = STATE_UNKNOWN; // Never goes back to unknown
+static GtkWidget *quit_dialog;   // The question about active Extreme Cooling, NULL if it is not open
+static gboolean quit_after_stop;
+static gboolean force;           // Allow laptops where Extreme Cooling is not confirmed to work
 
 static void read_cli_output(void);
+
+static gboolean may_be_active(void) {
+    return last_known_state == STATE_ACTIVE || g_queue_find(&expected_states, GINT_TO_POINTER(STATE_ACTIVE)) != NULL;
+}
 
 static void show_error(const char *message, gboolean fatal) {
     GtkWidget *dialog = gtk_message_dialog_new(NULL, 0, GTK_MESSAGE_ERROR, GTK_BUTTONS_CLOSE, "%s", message);
     fprintf(stderr, "%s\n", message);
     if (fatal) {
+        if (may_be_active()) {
+            const char *note = force ? "Extreme Cooling may still be active. Use \"sudo shivering-legion stop --force\" to stop it."
+                                     : "Extreme Cooling may still be active. Use \"sudo shivering-legion stop\" to stop it.";
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s", note);
+            fprintf(stderr, "%s\n", note);
+        }
         gtk_dialog_run(GTK_DIALOG(dialog));
         exit(EXIT_FAILURE);
     }
@@ -45,6 +59,9 @@ static void show_error(const char *message, gboolean fatal) {
 }
 
 static void show_state(enum state state) {
+    if (state != STATE_UNKNOWN) {
+        last_known_state = state;
+    }
     const char *name = "UNKNOWN";
     const char *icon = "dialog-warning";
     if (state == STATE_ACTIVE) {
@@ -102,6 +119,16 @@ static void on_cli_output(GObject *source, GAsyncResult *result, gpointer data) 
 
     show_state(state);
     enum state expected_state = GPOINTER_TO_INT(g_queue_pop_head(&expected_states));
+    if (expected_state == STATE_ACTIVE && state == STATE_UNKNOWN) {
+        last_known_state = STATE_ACTIVE; // The tool could not read the result, but it may have changed the register
+    }
+    if (quit_after_stop && expected_state == STATE_INACTIVE) {
+        if (state == STATE_INACTIVE && !may_be_active()) {
+            gtk_main_quit();
+            return;
+        }
+        quit_after_stop = g_queue_find(&expected_states, GINT_TO_POINTER(STATE_INACTIVE)) != NULL;
+    }
     if (expected_state != STATE_UNKNOWN && expected_state != state) {
         show_error(cli_messages->len > 0 ? cli_messages->str : "Extreme Cooling could not be changed.", FALSE);
     }
@@ -125,7 +152,7 @@ static void start_cli(void) {
     GError *error = NULL;
     // Without a graphical prompt pkexec would ask in the terminal, which suspends an applet in the background.
     cli = g_subprocess_new(G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_MERGE,
-                           &error, PKEXEC_PATH, "--disable-internal-agent", CLI_PATH, "listen", NULL);
+                           &error, PKEXEC_PATH, "--disable-internal-agent", CLI_PATH, "listen", force ? "--force" : NULL, NULL);
     if (cli == NULL) {
         show_error(error->message, TRUE);
     }
@@ -171,10 +198,34 @@ static void on_stop_clicked(GtkMenuItem *item, gpointer data) {
     send_command("stop\n", STATE_INACTIVE);
 }
 
+static void on_quit_response(GtkDialog *dialog, gint response, gpointer data) {
+    (void)data;
+    gtk_widget_destroy(GTK_WIDGET(dialog));
+    quit_dialog = NULL;
+    if (response == GTK_RESPONSE_YES) {
+        quit_after_stop = TRUE;
+        send_command("stop\n", STATE_INACTIVE);
+    } else if (response == GTK_RESPONSE_NO) {
+        gtk_main_quit();
+    }
+}
+
 static void on_quit_clicked(GtkMenuItem *item, gpointer data) {
     (void)item;
     (void)data;
-    gtk_main_quit();
+    if (!may_be_active()) {
+        gtk_main_quit();
+        return;
+    }
+    if (quit_dialog == NULL) {
+        quit_dialog = gtk_message_dialog_new(NULL, 0, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+                                             "Do you want to stop Extreme Cooling before quitting?");
+        gtk_dialog_add_buttons(GTK_DIALOG(quit_dialog), "Cancel", GTK_RESPONSE_CANCEL, "Leave It Active", GTK_RESPONSE_NO,
+                               "Stop and Quit", GTK_RESPONSE_YES, NULL);
+        gtk_dialog_set_default_response(GTK_DIALOG(quit_dialog), GTK_RESPONSE_YES);
+        g_signal_connect(quit_dialog, "response", G_CALLBACK(on_quit_response), NULL);
+    }
+    gtk_window_present(GTK_WINDOW(quit_dialog));
 }
 
 static void on_popup_menu(GtkStatusIcon *status_icon, guint button, guint activate_time, gpointer user_data) {
@@ -197,6 +248,12 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     gdk_set_allowed_backends("x11"); // GtkStatusIcon needs X11 or XWayland
     gtk_init(&argc, &argv);
+
+    force = argc == 2 && strcmp(argv[1], "--force") == 0;
+    if (argc > 1 && !force) {
+        fprintf(stderr, "Usage: shivering-legion-tray [--force]\n");
+        return EXIT_FAILURE;
+    }
 
     tray_icon = gtk_status_icon_new();
     gtk_status_icon_set_visible(tray_icon, TRUE);
