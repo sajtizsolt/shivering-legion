@@ -42,7 +42,7 @@ void showHelp(void) {
 
 static void showDmiValue(const char* dmiPath, const char* label, const char* name) {
   char value[DMI_VALUE_SIZE];
-  const int available = readDmiValue(dmiPath, name, value, sizeof(value)) == 0;
+  const int available = readSystemValue(dmiPath, name, value, sizeof(value)) == 0;
   printf("%s: %s\n", label, available ? value : "not available");
 }
 
