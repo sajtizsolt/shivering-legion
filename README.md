@@ -37,6 +37,8 @@ To start using the application you should execute a simple command. You will nee
 $ sudo shivering-legion [help|info|start|stop|status]
 ```
 
+Extreme Cooling stays active until you stop it. On laptops not listed under [Compatibility](#compatibility), `start`, `stop` and the tray applet need the `--force` option.
+
 The embedded controller is accessed through the `ec_sys` module of the Linux kernel, which is loaded automatically. Most distributions provide it, but the kernels of Fedora and RHEL do not. If Secure Boot is enabled, the kernel usually does not allow starting or stopping Extreme Cooling.
 
 ### Tray Applet
@@ -49,7 +51,7 @@ $ shivering-legion-tray &
 
 Please do not use `sudo` here, the applet refuses to run as root. It asks for your password when it starts, because it uses `pkexec` (part of polkit) to run the underlying CLI tool with root privileges. The password prompt needs a polkit authentication agent, which most desktops start automatically.
 
-The applet needs a desktop that supports X11 tray icons, and it exits if it cannot find a system tray.
+The applet needs a desktop that supports X11 tray icons, and it exits if it cannot find a system tray. If Extreme Cooling is active when you quit the applet, it asks whether to stop it.
 
 ## Acknowledgement
 
@@ -57,8 +59,8 @@ Despite of creating a tool like this was an original idea, during my research I'
 
 ## Compatibility
 
-The application was tested on my Lenovo Legion Y530, but it should work on all Y520, Y720 and similar models as well. I appreciate every form of feedback!
+The application was tested on my Lenovo Legion Y530-15ICH. According to ExtremeCooling4Linux, the feature also works on the Legion Y520-15IKB, Legion Y540-15IRH and Rescuer R720-15IKB. I appreciate every form of feedback!
 
-Extreme Cooling is only changed if the register of the embedded controller contains a known value. This cannot detect every unsupported model, so please do not use the application on laptops without this feature.
+It should work on the Y720 and similar models as well, but there you need the `--force` option. Please only use it if Lenovo Nerve Sense offers Extreme Cooling on your laptop.
 
 This application will only work on Linux, on Windows please stick with Lenovo Nerve Sense.
