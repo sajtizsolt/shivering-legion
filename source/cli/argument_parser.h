@@ -11,6 +11,7 @@ enum Command {
 };
 
 int isArgumentValid(const int argc, const char* argv[]);
+int isForced(const int argc, const char* argv[]);
 int getCommand(const char* argument);
 void showHelp(void);
 int showSystemInfo(const char* dmiPath);

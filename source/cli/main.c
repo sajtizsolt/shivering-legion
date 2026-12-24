@@ -68,6 +68,9 @@ int main(const int argc, const char* argv[]) {
   if (isExtremeCoolingSupported(SYSTEM_DMI_PATH_LINUX) != 0) {
     return EXIT_FAILURE;
   }
+  if (command != STATUS && !isForced(argc, argv) && isModelKnown(SYSTEM_DMI_PATH_LINUX) != 0) {
+    return EXIT_FAILURE;
+  }
 
   if (command == LISTEN) {
     listenForCommands();

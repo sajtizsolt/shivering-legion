@@ -6,8 +6,8 @@
 #include "file_util.h"
 
 int isArgumentValid(const int argc, const char* argv[]) {
-  if (argc != 2) {
-    printf("Please only give one argument: help/info/start/stop/status/listen\n");
+  if (argc != 2 && !isForced(argc, argv)) {
+    printf("Please only give one argument (help/info/start/stop/status/listen) and optionally --force\n");
     showHelp();
     return -1;
   }
@@ -16,6 +16,10 @@ int isArgumentValid(const int argc, const char* argv[]) {
     return -2;
   }
   return 0;
+}
+
+int isForced(const int argc, const char* argv[]) {
+  return argc == 3 && strcmp(argv[2], "--force") == 0;
 }
 
 int getCommand(const char* argument) {
@@ -37,7 +41,7 @@ int getCommand(const char* argument) {
 }
 
 void showHelp(void) {
-  printf("Usage:\n  shivering-legion <command>\n\nCommands without root privileges:\n  help   - show help\n  info   - show system info\n\nCommands with root privileges:\n  start  - start Extreme Cooling\n  stop   - stop Extreme Cooling\n  status - show Extreme Cooling status\n  listen - run the start, stop and status commands read from the standard input (used by the tray applet)\n");
+  printf("Usage:\n  shivering-legion <command> [--force]\n\nCommands without root privileges:\n  help   - show help\n  info   - show system info\n\nCommands with root privileges:\n  start  - start Extreme Cooling\n  stop   - stop Extreme Cooling\n  status - show Extreme Cooling status\n  listen - run the start, stop and status commands read from the standard input (used by the tray applet)\n\nOptions:\n  --force - allow changes on laptops where Extreme Cooling is not confirmed to work\n");
 }
 
 static void showDmiValue(const char* dmiPath, const char* label, const char* name) {
